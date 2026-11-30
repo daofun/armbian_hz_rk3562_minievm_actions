@@ -27,7 +27,7 @@
 
 ### 为什么这套方案可行
 
-- Armbian 官方 `rk35xx` 家族**已支持 RK3562**（首款参考板 KICKPI K3B，
+- Armbian 官方 `rk35xx` 家族**已支持 RK3562**）首款参考板 KICKPI K3B，
   主线 U-Boot v2026.07 + 纯主线内核）；
 - 主线内核自带 Rockchip 官方 **`rk3562-evb2-v10.dtb`**（同为 RK3562 EVB 类硬件）；
 - 主线 U-Boot 提供 `kickpi-k3b-rk3562_defconfig`（binman + rkbin DDR blob，
@@ -44,7 +44,7 @@
 ## 3. 快速上手（约 5 分钟配置 + 1~2 小时云端编译）
 
 1. **上传仓库**：把本目录推送到你自己的 GitHub 账号
-   （`git init && git add -A && git commit -m init`，再 `git remote add origin ... && git push`）；
+  #（`git init && git add -A && git commit -m init`，再 `git remote add origin ... && git push`）；
 2. **开权限**：仓库 `Settings → Actions → General → Workflow permissions`
    选择 **Read and write permissions**（发 Release 需要）；
 3. **触发构建**：`Actions → Build Armbian (RK3562 · Debian 13 Trixie · Minimal)
@@ -78,7 +78,29 @@
     插网线后在路由器里找 `armbian` 主机名 SSH 登录即可；
   - 想完全匹配原板引脚，请按下节移植自己的 DTS。
 
-## 5. 进阶定制（可选）
+## 5. HDMI 控制台中文显示（fbterm）
+
+**现象**：HDMI 接屏幕后，启动的本地文本控制台（tty1 / getty）遇到中文字符就显示
+成菱形/方块，但串口和 SSH 里的中文显示正常。
+
+**原因**：Linux 内核自带的 framebuffer console（fbcon）用的是内置 8×16 点阵字体，
+只认 ASCII/拉丁字符，不具备渲染中文字形的能力；装多少中文字体包都没用，因为 fbcon
+根本不会读取系统里的字体文件。串口/SSH 走的是另一条渲染路径（由你本机终端软件渲染），
+所以不受影响。
+
+**修复方式**：在固件编译阶段（`userpatches/customize-image.sh`）安装 `fbterm`
+（可在 framebuffer 上用 TrueType 字体重新绘制字符）+ 中文字体包 `fonts-wqy-zenhei`，
+并把 `tty1` 的 getty 改为自动进入 `fbterm`。改动只影响 HDMI 对应的本地控制台（tty1），
+不影响串口（UART）和 SSH 会话。具体改动已包含在本仓库的 `customize-image.sh` 中，
+Fork/拉取本仓库最新版本直接编译即可生效；若你已经 Fork 了旧版本，把
+`userpatches/customize-image.sh` 替换成最新内容后重新 `Run workflow` 即可。
+
+> 登录流程保持不变：仍需在 `tty1` 正常输入用户名和密码；登录成功后 shell 会
+> 自动执行 `fbterm` 进入中文控制台，无需每次手动输入。该逻辑写在
+> `/root/.bash_profile`（以及 `/etc/skel/.bash_profile`，供后续创建的普通用户继承），
+> 只对 `tty1`（HDMI 本地控制台）生效，SSH/串口登录不受影响。
+
+## 6. 进阶定制（可选）
 
 需要精确匹配板子外设（WiFi/BT 芯片、网口 PHY、摄像头、屏幕等）时：
 
@@ -94,7 +116,7 @@
 > 如能拿到 `resource.img`（或整盘 `update.img`），可反编译出**完整**的原厂
 > 内核设备树，移植外设会更省事。
 
-## 6. 风险与说明
+## 7. 风险与说明
 
 - 本项目交付的是**构建工作流与板级配置**，固件在 GitHub 云端编译，
   未经实板验证；RK3562 主线支持仍在快速演进，个别外设（GPU 加速、VPU、
