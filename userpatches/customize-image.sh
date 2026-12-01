@@ -83,6 +83,26 @@ fi
 
 echo ">>> fbterm 中文控制台配置完成（密码登录保留）"
 
+# ============================================================
+# 锁定内核相关包，防止 apt upgrade 用官方源的内核覆盖掉
+# 板子专属的 hzhy_rk3562_mini.dtb（该 dtb 由本仓库 dts/ 目录在
+# 构建时打补丁生成，只存在于这次编译出的内核包里，不在 Armbian
+# 官方源中；apt upgrade 拉取官方内核包会导致这块板子专属的 dtb
+# 丢失，进而无法启动）。
+# ============================================================
+echo ">>> 锁定内核/dtb 相关包版本，防止 apt upgrade 覆盖板级专属文件"
+HOLD_PKGS=$(dpkg -l 2>/dev/null | awk '/linux-(image|dtb|headers)-.*-rk35xx/ {print $2}')
+if [ -n "$HOLD_PKGS" ]; then
+	# shellcheck disable=SC2086
+	apt-mark hold $HOLD_PKGS || true
+	echo ">>> 已锁定以下内核相关包："
+	echo "$HOLD_PKGS" | sed 's/^/    /'
+	echo ">>> 以后执行 apt upgrade 会跳过这些包；如需升级内核，请重新走一次"
+	echo ">>> GitHub Actions 编译流程（带上 dts/ 板级补丁）后整体刷机，不要单独 apt upgrade 内核。"
+else
+	echo ">>> WARNING: 未找到 linux-image/dtb/headers-*-rk35xx 包，跳过锁定（请人工确认包名）"
+fi
+
 # 可选：国内镜像 / 时区 / 额外软件包
 # sed -i 's#http://deb.debian.org#https://mirrors.tuna.tsinghua.edu.cn#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
 # ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && echo "Asia/Shanghai" > /etc/timezone
